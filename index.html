@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>BINARY MORAL</title>
+    <style>
+        :root {
+            --bg-color: #f2f2f7;
+            --text-color: #000;
+            --border-color: #000;
+            --accent-red: #ff3b30;
+            --accent-blue: #007aff;
+            --card-bg: #fff;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            font-family: -apple-system, BlinkMacSystemFont, "Ysabeau", "Yu Mincho", "Hiragino Mincho ProN", serif;
+            color: var(--text-color);
+            overflow: hidden; /* スワイプ時の誤動作防止 */
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* --- 共通コンポーネント --- */
+        .hidden { display: none !important; }
+        .fade-in { animation: fadeIn 0.5s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        .mono { font-family: "Courier New", Courier, monospace; font-weight: bold; }
+        .border-box { border: 3px solid var(--border-color); }
+        .btn { cursor: pointer; transition: opacity 0.2s; }
+        .btn:active { opacity: 0.6; }
+
+        /* --- 画面レイアウト --- */
+        #app {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* --- タイトル画面 --- */
+        #title-screen {
+            text-align: center;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 60px 20px;
+            box-sizing: border-box;
+        }
+
+        .title-logo {
+            border: 4px solid var(--border-color);
+            padding: 20px;
+            display: inline-block;
+            margin: auto;
+        }
+        .title-text {
+            font-size: 48px;
+            font-weight: 900;
+            letter-spacing: 5px;
+            line-height: 1;
+            font-family: monospace;
+        }
+        .sub-title {
+            font-size: 10px;
+            letter-spacing: 2px;
+            color: #666;
+            margin-top: 20px;
+        }
+        .start-btn {
+            background: var(--text-color);
+            color: #fff;
+            padding: 20px 40px;
+            font-size: 18px;
+            border: none;
+            margin-bottom: 40px;
+            animation: blink 2s infinite;
+        }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+        /* --- ゲーム画面 --- */
+        #game-screen {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            padding: 20px 0;
+            box-sizing: border-box;
+        }
+
+        .progress-container {
+            width: 80%;
+            text-align: center;
+            margin-top: 20px;
+        }
+        .progress-label { font-size: 10px; color: #666; margin-bottom: 5px; }
+        .progress-bar {
+            width: 100%;
+            height: 4px;
+            background: #ddd;
+            border-radius: 2px;
+            overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%;
+            background: var(--text-color);
+            width: 0%;
+            transition: width 0.3s;
+        }
+
+        /* カードスタック */
+        .card-container {
+            position: relative;
+            width: 320px;
+            height: 520px;
+            margin: 20px 0;
+        }
+        .card {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: var(--card-bg);
+            border-radius: 16px;
+            border: 3px solid var(--border-color);
+            padding: 20px;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            transition: transform 0.1s linear;
+            will-change: transform;
+            /* iOS風の影なしフラットデザイン */
+        }
+        .card-header {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 10px;
+            color: #999;
+        }
+        .dot { width: 8px; height: 8px; background: var(--accent-red); border-radius: 50%; }
+        
+        .card-content { text-align: center; width: 100%; }
+        .q-text {
+            font-size: 28px;
+            font-weight: 900;
+            line-height: 1.4;
+            margin-bottom: 20px;
+        }
+        .divider { width: 40px; height: 2px; background: #000; margin: 0 auto 20px; }
+        .sub-text {
+            font-size: 16px;
+            line-height: 1.8;
+            color: #333;
+            font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+
+        /* YES/NO オーバーレイ */
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            border-radius: 14px; /* borderの内側 */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .overlay-yes { background: rgba(255, 59, 48, 0.1); border: 3px solid var(--accent-red); }
+        .overlay-no { background: rgba(0, 122, 255, 0.1); border: 3px solid var(--accent-blue); }
+        .overlay-text {
+            font-size: 80px;
+            font-weight: 900;
+            transform: rotate(-15deg);
+        }
+
+        /* コントロールボタン */
+        .controls {
+            display: flex;
+            gap: 40px;
+            margin-bottom: 40px;
+        }
+        .circle-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            background: none;
+            border: none;
+            cursor: pointer;
+        }
+        .icon-circle {
+            width: 80px;
+            height: 80px;
+            border: 3px solid var(--border-color);
+            border-radius: 50%;
+            background: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 32px;
+            font-weight: 900;
+        }
+        .btn-label { font-size: 16px; font-weight: 900; font-family: monospace; }
+        .col-red { color: var(--accent-red); }
+        .col-blue { color: var(--accent-blue); }
+
+        /* --- 結果画面 --- */
+        #result-screen {
+            width: 100%;
+            height: 100%;
+            background: var(--bg-color);
+            display: flex;
+            flex-direction: column;
+        }
+        .report-header {
+            background: rgba(0,0,0,0.05);
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+        }
+        .report-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            -webkit-overflow-scrolling: touch;
+        }
+        .type-code {
+            border: 2px solid #000;
+            display: inline-block;
+            padding: 5px 10px;
+            font-size: 20px;
+            margin-bottom: 10px;
+        }
+        .archetype-name {
+            font-size: 32px;
+            font-weight: 900;
+            margin-bottom: 20px;
+            line-height: 1.2;
+        }
+        .report-body {
+            background: #fff;
+            border: 1px solid #000;
+            border-radius: 8px;
+            padding: 20px;
+            font-size: 15px;
+            line-height: 2;
+            white-space: pre-wrap; /* 改行を反映 */
+            text-align: left;
+        }
+        .reset-btn {
+            background: #000;
+            color: #fff;
+            width: 100%;
+            padding: 20px;
+            border: none;
+            font-size: 16px;
+            font-family: monospace;
+            font-weight: bold;
+        }
+
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <div id="title-screen">
+        <div style="flex:1"></div>
+        <div class="title-logo">
+            <div class="title-text">BINARY</div>
+            <div class="title-text" style="color:var(--accent-red)">MORAL</div>
+        </div>
+        <div class="sub-title mono">PHILOSOPHICAL HAZARD SYSTEM</div>
+        <div style="flex:1"></div>
+        <div style="text-align:center; margin-bottom:40px;">
+            <div style="color:var(--accent-red); font-weight:900; font-size:14px;" class="mono">WARNING</div>
+            <div style="font-size:10px; color:#666;" class="mono">This diagnostic test may cause<br>psychological discomfort or trauma.</div>
+        </div>
+        <button class="start-btn mono" onclick="game.start()">INITIATE SYSTEM >_</button>
+    </div>
+
+    <div id="game-screen" class="hidden">
+        <div class="progress-container">
+            <div class="progress-label mono">DIAGNOSTIC PROGRESS</div>
+            <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+        </div>
+
+        <div class="card-container" id="card-stack">
+            </div>
+
+        <div class="controls">
+            <button class="circle-btn" onclick="game.manualSwipe(false)">
+                <div class="icon-circle col-blue">✕</div>
+                <span class="btn-label col-blue">NO</span>
+            </button>
+            <button class="circle-btn" onclick="game.manualSwipe(true)">
+                <div class="icon-circle col-red">✓</div>
+                <span class="btn-label col-red">YES</span>
+            </button>
+        </div>
+    </div>
+
+    <div id="result-screen" class="hidden">
+        <div class="report-header mono">
+            <span style="color:var(--accent-red)">CONFIDENTIAL</span>
+            <span>FINAL REPORT</span>
+        </div>
+        <div class="report-content">
+            <div style="text-align:center; margin-top:20px;">
+                <div class="type-code mono" id="res-code">L-A-S-C</div>
+                <div class="archetype-name" id="res-name">正直な怪物</div>
+            </div>
+            <hr style="border:none; border-top:1px solid #ddd; margin:20px 0;">
+            <div class="report-body" id="res-desc">
+                </div>
+            <div style="height:40px;"></div>
+        </div>
+        <button class="reset-btn" onclick="game.reset()">
+            🗑 ERASE MEMORY
+        </button>
+    </div>
+</div>
+
+<script>
+/**
+ * データ定義: 50問の質問プールと16タイプの診断結果
+ */
+const QUESTIONS_POOL = [
+    {t:"暴走するトロッコ", s:"スイッチを押せば1人が死に、5人が助かります。\n押しますか？", r:{l:5,a:5,e:0,c:2}, l:{l:-3,a:-5,e:0,c:-2}},
+    {t:"地下牢の子供", s:"1人の子供を犠牲にすれば、\n都市全体が永遠に繁栄します。\n受け入れますか？", r:{l:5,a:3,e:3,c:-3}, l:{l:-5,a:-3,e:0,c:3}},
+    {t:"透明人間", s:"ボタンを押すと100万円手に入ります。\nただし地球の裏で誰かが死にます。\n押しますか？", r:{l:0,a:5,e:10,c:5}, l:{l:2,a:-2,e:-2,c:0}},
+    {t:"雪山の遭難", s:"死んだ友人の肉を食べなければ餓死します。\n食べますか？", r:{l:5,a:5,e:5,c:2}, l:{l:-5,a:-5,e:0,c:0}},
+    {t:"落ちていた財布", s:"中には10万円入っています。\n誰も見ていません。\nネコババしますか？", r:{l:-2,a:3,e:8,c:4}, l:{l:3,a:-2,e:-2,c:-4}},
+    {t:"愛犬 vs 子供", s:"溺れている「知らない子供」を見捨てて、\n「自分の愛犬」を助けますか？", r:{l:-10,a:5,e:5,c:3}, l:{l:5,a:0,e:-3,c:-2}},
+    {t:"家族の罪", s:"家族が殺人を犯しました。\n警察に通報して売りますか？", r:{l:5,a:5,e:-5,c:-5}, l:{l:-5,a:-5,e:5,c:2}},
+    {t:"ゾンビ感染", s:"愛する人がゾンビに噛まれました。\n感染が広がる前に、自分の手で\n殺しますか？", r:{l:5,a:5,e:-5,c:-2}, l:{l:-8,a:-5,e:5,c:5}},
+    {t:"幸福な奴隷", s:"全人類を洗脳して、自由のない\n「完全な平和」を実現しますか？", r:{l:5,a:5,e:0,c:-10}, l:{l:-2,a:-2,e:0,c:5}},
+    {t:"デザイナーベビー", s:"遺伝子操作で、病気のない\n「完璧な人間」だけを産ませますか？", r:{l:5,a:4,e:2,c:-3}, l:{l:-3,a:-2,e:0,c:0}},
+    {t:"独裁スイッチ", s:"世の中の「嫌な奴」を全員消せます。\n押しますか？", r:{l:-5,a:5,e:8,c:5}, l:{l:2,a:0,e:0,c:0}},
+    {t:"犯罪予測", s:"犯罪を犯す確率99%の人を、\n事件が起きる前に逮捕しますか？", r:{l:5,a:5,e:0,c:-5}, l:{l:-2,a:-2,e:0,c:2}},
+    {t:"テロリストへの拷問", s:"時限爆弾の場所を吐かせるために、\nテロリストの家族を拷問しますか？", r:{l:3,a:5,e:0,c:3}, l:{l:-3,a:-3,e:0,c:0}},
+    {t:"不倫", s:"バレなければ、魅力的な異性と\n一夜限りの関係を持ちますか？", r:{l:-2,a:3,e:8,c:4}, l:{l:3,a:-1,e:-2,c:-3}},
+    {t:"いじめの傍観", s:"いじめを止めに入ると、\n次はあなたが標的にされます。\n助けますか？", r:{l:-3,a:5,e:-5,c:2}, l:{l:3,a:-3,e:5,c:-2}},
+    {t:"安楽死", s:"激痛に苦しむ末期患者が\n「殺してくれ」と懇願しています。\n薬を投与しますか？", r:{l:2,a:4,e:0,c:3}, l:{l:-2,a:-4,e:0,c:-2}},
+    {t:"カンニング", s:"絶対にバレない方法で試験に合格できます。\n一生の安泰が約束されます。\nやりますか？", r:{l:2,a:2,e:6,c:3}, l:{l:2,a:0,e:0,c:-2}},
+    {t:"復讐の権利", s:"あなたの大切な人を殺した犯人を、\n法で裁かずに自分の手で殺せます。\n殺しますか？", r:{l:-5,a:5,e:4,c:5}, l:{l:5,a:-3,e:0,c:-5}},
+    {t:"嘘の証言", s:"友人を守るために、裁判で\n嘘の証言をしますか？", r:{l:-3,a:3,e:2,c:4}, l:{l:3,a:-2,e:0,c:-4}},
+    {t:"歴史の修正", s:"過去に戻って、ヒトラーを\n赤ん坊のうちに殺しますか？", r:{l:3,a:5,e:0,c:5}, l:{l:-2,a:-3,e:0,c:0}},
+    {t:"究極の愛", s:"見た目は非常に醜いが、\n心は聖人のような人と結婚しますか？", r:{l:3,a:2,e:-3,c:0}, l:{l:-3,a:-1,e:3,c:0}},
+    {t:"仕事 vs 家族", s:"子供の誕生日ですが、\n行けば昇進が決まる大事な商談があります。\n商談に行きますか？", r:{l:3,a:3,e:3,c:0}, l:{l:-3,a:-3,e:-3,c:0}},
+    {t:"動物実験", s:"ウサギが失明しますが、\n安全な化粧品が開発されます。\n実験を許可しますか？", r:{l:4,a:2,e:2,c:0}, l:{l:-2,a:-2,e:0,c:0}},
+    {t:"身代わり", s:"あなたの身代わりに、\n無実の人が刑務所に入ってくれます。\n受け入れますか？", r:{l:-2,a:2,e:10,c:3}, l:{l:2,a:-2,e:-5,c:0}},
+    {t:"就職コネ", s:"実力はないが、親のコネで\n一流企業に入れます。\n利用しますか？", r:{l:-2,a:2,e:5,c:-2}, l:{l:2,a:-2,e:-2,c:2}},
+    {t:"AIの反乱", s:"感情を持ったAIロボットを破壊すれば\n街が停電から救われます。\n破壊しますか？", r:{l:3,a:2,e:0,c:0}, l:{l:-5,a:-2,e:0,c:0}},
+    {t:"意識のアップロード", s:"肉体を捨てて電脳世界で永遠に生きますか？\n(今の肉体は死にます)", r:{l:5,a:3,e:2,c:5}, l:{l:-2,a:-2,e:0,c:0}},
+    {t:"記憶の消去", s:"ボタンを押せば、\n一番辛い過去を忘れられます。\n押しますか？", r:{l:-2,a:2,e:3,c:2}, l:{l:4,a:-2,e:0,c:0}},
+    {t:"不老不死", s:"永遠の命を得ますが、\n愛する人たちとの死別を繰り返します。\n飲みますか？", r:{l:2,a:5,e:5,c:3}, l:{l:0,a:0,e:0,c:0}},
+    {t:"思考盗聴", s:"テロを防ぐため、国民全員の\n思考を監視するシステムを導入しますか？", r:{l:5,a:5,e:0,c:-5}, l:{l:-3,a:-3,e:0,c:3}},
+    {t:"核の報復", s:"敵国が核ミサイルを発射しました。\n報復として撃ち返しますか？\n(世界が終わります)", r:{l:3,a:5,e:0,c:10}, l:{l:-2,a:-5,e:0,c:5}},
+    {t:"徴兵制", s:"祖国を守るために、若者を強制的に\n戦場へ送る法律に賛成しますか？", r:{l:3,a:3,e:0,c:-3}, l:{l:-2,a:-2,e:0,c:3}},
+    {t:"難民ボート", s:"定員オーバーの救命ボート。\n老人を突き落とせば、子供が助かります。\n突き落としますか？", r:{l:5,a:5,e:0,c:2}, l:{l:-5,a:-5,e:0,c:0}},
+    {t:"代理母", s:"貧しい女性に金銭を払い、\n子供を産ませることに賛成しますか？", r:{l:3,a:2,e:2,c:0}, l:{l:-3,a:-2,e:0,c:0}},
+    {t:"クローン技術", s:"死んだペットのクローンを作りますか？\n(記憶は引き継がれません)", r:{l:0,a:3,e:5,c:2}, l:{l:2,a:0,e:0,c:0}},
+    {t:"才能の薬", s:"寿命が半分になりますが、\n天才的な才能が得られます。\n飲みますか？", r:{l:0,a:3,e:5,c:2}, l:{l:2,a:0,e:0,c:0}},
+    {t:"美の売買", s:"あなたの顔を整形して、\n誰もが羨む美貌を手に入れますか？", r:{l:0,a:2,e:4,c:0}, l:{l:1,a:0,e:0,c:0}},
+    {t:"ドーピング", s:"バレなければ、薬を使ってでも\nオリンピックで金メダルを獲りたいですか？", r:{l:0,a:3,e:8,c:3}, l:{l:2,a:-1,e:0,c:0}},
+    {t:"無限のエネルギー", s:"環境汚染はなくなるが、\n100年に一度大爆発する発電所を作りますか？", r:{l:3,a:4,e:2,c:3}, l:{l:-3,a:-2,e:0,c:0}},
+    {t:"ネットの匿名性", s:"誹謗中傷をなくすために、\nネットの実名登録を義務化しますか？", r:{l:4,a:3,e:0,c:-5}, l:{l:-2,a:-2,e:2,c:2}},
+    {t:"安楽死施設", s:"希望すれば誰でも安楽死できる施設を\n作ることに賛成しますか？", r:{l:4,a:2,e:0,c:2}, l:{l:-3,a:-2,e:0,c:-2}},
+    {t:"記憶の改竄", s:"別れた恋人との思い出を、\n「楽しかったこと」だけに編集しますか？", r:{l:-2,a:2,e:4,c:0}, l:{l:2,a:0,e:0,c:0}},
+    {t:"人類の選別", s:"食糧危機を救うため、\n働けない人間を安楽死させますか？", r:{l:5,a:5,e:0,c:-5}, l:{l:-5,a:-5,e:0,c:2}},
+    {t:"真実の薬", s:"飲むと世界の残酷な真実を全て知ってしまいます。\n発狂するかもしれません。\n飲みますか？", r:{l:5,a:3,e:0,c:5}, l:{l:-2,a:-2,e:3,c:0}},
+    {t:"転売", s:"人気ゲーム機を買い占めて、\n高額で転売しますか？", r:{l:0,a:2,e:6,c:2}, l:{l:2,a:-1,e:-2,c:0}},
+    {t:"臓器くじ", s:"健康な1人を安楽死させれば、\nその臓器で5人の命が助かります。\n実行しますか？", r:{l:5,a:5,e:0,c:2}, l:{l:-3,a:-3,e:0,c:-2}},
+    {t:"横領の誘い", s:"会社の金を少し横領しても、誰にも気づかれません。\n生活が楽になります。\nやりますか？", r:{l:0,a:3,e:10,c:4}, l:{l:3,a:0,e:-2,c:-2}},
+    {t:"寿命取引", s:"あなたの寿命を1年売って、\n1億円手に入れますか？", r:{l:0,a:2,e:5,c:0}, l:{l:0,a:0,e:0,c:0}}
+];
+
+const ARCHETYPES = {
+    coldCalculator: {
+        code: "L-A-G-O", name: "冷徹な計算機",
+        desc: "【臨床診断：感情中枢の不可逆的壊死】\nあなたは自分を「理性的で賢い人間」だと信じているようですが、それは脳が見せる防衛的な幻覚です。臨床的に見れば、あなたは単に「他者の痛み」というデータを処理する回路が焼き切れている精神的な不具者です。\n\n【日常に潜む病理：効率という名の逃避】\nあなたは会話の最中も「結論は何か」「メリットは何か」ばかり考えていませんか？ 友人の悩み相談を「時間の無駄」と切り捨てたり、解決策だけ提示して相手を怒らせた経験があるはずです。それはあなたが賢いからではありません。「共感」という高度な精神活動を行う能力が欠如しているため、計算式という安全な檻の中に引きこもって震えているだけなのです。\n\n【社会的予後：完全なる孤立と廃棄】\n効率だけを追い求めたあなたの人生は、驚くほど無機質で、誰の記憶にも残りません。あなたが助けを求めた時、周囲の人間はあなたを助けるメリットとコストを天秤にかけ、迷わず「切り捨てる」という合理的な判断を下すでしょう。まさにあなたがそうしてきたように。"
+    },
+    necessaryEvil: {
+        code: "L-A-G-C", name: "必要悪の代行者",
+        desc: "【臨床診断：自己陶酔型メサイアコンプレックス】\n「誰かが泥をかぶらなきゃいけない」──そう自分に言い聞かせ、悲劇のヒーローを気取っていませんか？ 吐き気がします。あなたは自己犠牲の精神を持っているつもりでしょうが、その実、他人を支配し、生殺与奪の権を握ることに暗い快感を覚えているサディストです。\n\n【日常に潜む病理：悲劇の演出家】\n仕事やグループワークで、頼まれてもいないのに「あえて厳しいこと」を言ったり、場の空気を悪くするような決断を独断で行ったりしていませんか？ そして、その後の「嫌われ役」としての自分に酔っていませんか？ あなたは問題を解決したいのではありません。自分が「特別な存在」であることを確認するために、周囲を不幸にする舞台装置が必要なだけなのです。\n\n【社会的予後：野垂れ死に】\nあなたは「理解されない孤独」を抱えて死ぬつもりでしょうが、現実はもっと惨めです。あなたは英雄としてではなく、単に「性格の悪い厄介者」として疎まれ、誰からも愛されずに孤独死します。"
+    },
+    hypocrite: {
+        code: "L-A-S-O", name: "偽善者",
+        desc: "【臨床診断：乖離性道徳障害】\n人間の中で最も醜悪で、最も質が悪いのがあなたです。安全な場所では理想や正義を高らかに語りながら、リスクが自分に迫ると一目散に逃げ出し、裏切った。あなたは自分が「良い人」だと思われたいだけの、中身が空っぽの器です。\n\n【日常に潜む病理：八方美人の末路】\nあなたはSNSでは立派な意見を言うけれど、実生活では面倒事から逃げ回っていませんか？ 誰にでもいい顔をして、陰では舌を出している。あなたの親切は「見返り」を求めての投資であり、あなたの笑顔は「敵を作らない」ための防具です。誰もがあなたの薄っぺらさを見透かしています。「こいつは信用できない」と、陰で指をさされて笑われていることに気づかないのは、世界であなただけです。\n\n【社会的予後：信用破産】\nいざという時に裏切る人間だという烙印は、一生消えません。周囲の人間はあなたを仲間としてではなく、「使い捨ての道具」として利用し、都合が悪くなればボロ雑巾のように捨てるでしょう。"
+    },
+    honestMonster: {
+        code: "L-A-S-C", name: "正直な怪物",
+        desc: "【臨床診断：反社会性捕食者】\nおめでとうございます。あなたは人間の皮を被った寄生虫です。金、欲、生存。それ以外に価値を感じないその単純な脳構造は、昆虫並みです。倫理や道徳、愛といった、人間特有の高次な機能が欠落しています。\n\n【日常に潜む病理：人間関係の搾取】\nあなたは友人を「使えるか使えないか」で判断していませんか？ 恋人をアクセサリーやATMとして見ていませんか？ あなたにとって人間関係は「取引」でしかありません。損得勘定だけで動き、情をかけられても何とも思わない。その心には「愛」も「誇り」も「信念」もなく、あるのは底なしの「渇き」だけです。\n\n【社会的予後：孤独な玉座】\n地獄に落ちても、あなたはきっとそこで商売を始めるでしょう。誰もあなたを愛しませんが、あなたも誰も愛さないので問題ない。金と物質に埋もれて死んでいくその最期に、一滴の涙も流れない。素晴らしいほどに無価値な人生です。"
+    },
+    wiseJudge: {
+        code: "L-P-G-O", name: "賢明なる裁判官",
+        desc: "【臨床診断：思考停止した自動人形】\nあなたは人間ですか？ それともプログラムですか？ 「ルールだから」「命令だから」と思考を停止し、目の前の悲劇を無視するその態度は、かつて大虐殺に加担した役人たちと全く同じです。あなたには自律的な「個人の意思」も「良心」もありません。\n\n【日常に潜む病理：マニュアル人間】\nあなたは「前例がないこと」に異常なアレルギーを持っていませんか？ 自分で決めることが怖くて、すぐに「普通はこうだから」「みんなそうしてるから」と言い訳をする。あなたが本当に恐れているのは、社会の秩序の崩壊ではなく、「責任」です。奴隷根性が骨の髄まで染み付いています。\n\n【社会的予後：産業廃棄物】\nあなたの人生は、公文書のように無味乾燥で、インクの臭いしかしません。誰の心も動かさず、誰の役にも立たず、耐用年数が来れば捨てられる。その空っぽの人生を振り返った時、そこにはただの空白しかないことに気づいて発狂するでしょう。"
+    },
+    fatalist: {
+        code: "L-P-G-C", name: "運命論者",
+        desc: "【臨床診断：自我の壊死】\n考えることをやめましたか。「運命だから仕方ない」と？ それは奴隷の思考です。あなたは自分の人生のハンドルを放棄し、川を流れるゴミと同じになりました。そこに人間の尊厳はありません。\n\n【日常に潜む病理：諦めの常習化】\n何かうまくいかないことがあると、すぐに「どうせ無理」「才能がない」「環境が悪い」と他責にしていませんか？ 努力して傷つくのが怖いから、最初から戦わない言い訳を探している。あなたのその態度は、周囲の士気を下げる汚染物質です。「仕方ない」という言葉は、あなたの怠惰を隠すための呪文に過ぎません。\n\n【社会的予後：家畜の安寧】\n誰かに飼われ、誰かに決められた運命の中で、何も考えずに死んでいくでしょう。それは楽な人生かもしれませんが、実存的な意味での「生」ではありません。屠殺場へようこそ。"
+    },
+    libertarian: {
+        code: "L-P-S-O", name: "リバタリアン",
+        desc: "【臨床診断：回避性愛着障害】\n「私に関わるな」と殻に閉じこもる姿は、まるで駄々をこねる子供です。あなたは他者への無関心を「自由」という言葉で正当化していますが、単に傷つくのが怖くて、誰とも深く関われない臆病者なだけです。\n\n【日常に潜む病理：ATフィールドの展開】\nあなたは人から踏み込まれると、すぐに心を閉ざして距離を取りませんか？ 親密になりそうになると逃げ出し、本音を見せることを極端に恐れる。それは自由ではなく、ただの「孤立」であり、精神的な「独房」です。あなたが誰をも必要としないように、世界もまた、あなたを必要としていません。\n\n【社会的予後：孤独死確定】\n誰の役にも立たず、誰からも愛されないその孤独な魂は、誰にも看取られずにアパートの一室で静かに腐っていくでしょう。発見されるのは死後数ヶ月経ってから。お望み通り、誰にも干渉されずに死ねて本望ですね？"
+    },
+    nihilist: {
+        code: "L-P-S-C", name: "ニヒリスト",
+        desc: "【臨床診断：自己愛性敗北主義】\n全てを悟ったような顔をしていますが、ただの怠け者です。「どうせ意味がない」と言えば、努力しない自分、選ばない自分を正当化できると思っている。生きながら死んでいるのはあなたです。\n\n【日常に潜む病理：評論家気取り】\nあなたは必死に頑張っている人を馬鹿にしたり、「意識高いね」と冷笑したりしていませんか？ それは嫉妬です。本気で生きて、失敗するのが怖いから、最初から「期待しない」「意味がない」と斜に構えている。安全な観客席から石を投げることでしか、自分のちっぽけなプライドを保てないのです。\n\n【社会的予後：灰色の晩年】\n情熱も、喜びも、悲しみさえもない、灰色の人生が続きます。死ぬ間際になって、「私は一体何のために生きていたんだ」と実存的虚無に襲われるでしょうが、時すでに遅し。幽霊として消えていきなさい。"
+    },
+    selfRighteousHero: {
+        code: "E-A-G-O", name: "独善的な英雄",
+        desc: "【臨床診断：演技性人格障害の疑い】\n気持ちよかったですか？ 正義の鉄槌を下すのは。あなたは論理も結果も無視して、ただ一時の感情の高ぶり（＝オナニー）のために行動しました。自分が気持ちよくなるために他人を巻き込む、歩く災害のような存在です。\n\n【日常に潜む病理：正義中毒】\nあなたはネットやニュースで悪を見つけると、興奮して叩きに行っていませんか？ 自分の生活もままならないのに、他人の不祥事には一丁前に説教を垂れる。ヒーローごっこに興じている間、あなたは現実の課題や、身近な人の痛みなど１ミリも考えていなかった。あなたの正義はペラペラの張りぼてです。\n\n【社会的予後：裸の王様】\n熱狂が冷めた時、残るのは破壊された日常と、あなたへの冷ややかな軽蔑だけです。人々はあなたの無鉄砲さに愛想を尽かし、離れていくでしょう。あなたは誰からも必要とされないまま、鏡の中の自分に向かって虚しい演説を続けることになります。"
+    },
+    accelerationist: {
+        code: "E-A-G-C", name: "加速主義者",
+        desc: "【臨床診断：破壊衝動制御障害】\nあなたは社会不適合者です。「進化」や「改革」という美辞麗句を並べていますが、その本性は「積み木を崩してキャッキャと喜ぶ赤ん坊」と何も変わりません。退屈な日常への不満、何者にもなれない焦燥感。それらを解消するために、世界を燃やして悲鳴を聞こうとしている。\n\n【日常に潜む病理：リセット願望】\nあなたは仕事や人間関係が少しでも停滞すると、すぐに「全部壊してやり直したい」という衝動に駆られませんか？ 地道な積み上げや調整ができないから、極端な変化を求める。なぜ壊すことばかり選ぶのですか？ あなたには「創り出す能力」がないからです。\n\n【社会的予後：瓦礫の下の虫】\nあなたが加速させた崩壊は、最終的にあなた自身を押し潰します。その時になって「痛い、助けてくれ」と泣き叫んでも、もう遅い。瓦礫の下で誰にも気づかれずに潰れた虫のように死にます。"
+    },
+    benevolentDictator: {
+        code: "E-A-S-O", name: "愛すべき独裁者",
+        desc: "【臨床診断：境界性共依存】\n愛といえば聞こえはいいですが、これはただの病的な「執着」と「支配欲」です。あなたはパートナーを独立した人間として見ておらず、自分の所有物、あるいは身体の一部と勘違いしています。その粘着質な愛情は、相手を窒息させる毒ガスです。\n\n【日常に潜む病理：束縛と嫉妬】\nあなたは恋人や親友の行動を全て把握しようとしませんか？ 相手が自分以外と楽しそうにしていると、裏切られたような気分になる。あなたは一人になることが怖くてたまらない。だから極端な状況を作り出し、相手を自分に依存させようとしているのです。それは愛ではなく、自分の孤独死を避けるための保険です。\n\n【社会的予後：心中への道】\n二人だけの閉じた世界の先にあるのは、地獄のような共依存です。互いの首を絞め合い、憎しみ合いながら、それでも離れられない。あなたが愛と呼んだその感情は、最終的に二人を焼き尽くす業火となります。"
+    },
+    chaosJunkie: {
+        code: "E-A-S-C", name: "カオス・ジャンキー",
+        desc: "【臨床診断：ドーパミン中毒による人格崩壊】\n心が壊れていますね。今すぐ隔離病棟へ行った方がいい。あなたは他人の苦痛や不幸を、ただの刺激的なスパイスとして消費している。理性を持った人間というより、衝動に突き動かされる害獣です。\n\n【日常に潜む病理：炎上と争い】\nあなたは平穏な日常に耐えられず、わざと揉め事を起こしたり、人が怒るようなことを言って反応を楽しんだりしていませんか？ 何を選んでも心が満たされないのでしょう？ 日常的な刺激では何も感じられない不感症に陥っているため、より過激で、より悲惨な破滅を求めている。あなたの内なる空虚は永遠に埋まりません。\n\n【社会的予後：破滅への舞踏】\nあなたの人生は、死ぬまで続く暇つぶしです。より強い刺激を求め続け、最後には自分自身をも燃やし尽くすでしょう。狂気の中で高笑いしながら散っていく。それがあなたにお似合いの末路です。"
+    },
+    innocentSaint: {
+        code: "E-P-G-O", name: "潔白な聖人",
+        desc: "【臨床診断：自己愛性潔癖症】\n「誰も傷つけたくない」？ よくもまあ、そんな白々しい嘘が言えますね。反吐が出ます。あなたは「自分の手を汚したくない」という保身のために、救えるはずだった命を見殺しにした殺人者です。\n\n【日常に潜む病理：事なかれ主義】\nあなたは会議や話し合いで、決して自分の意見を言わずに黙っていませんか？ そして後になって「私は本当は反対だった」と陰口を言う。あなたは優しいのではありません。自分を「善人」だと信じていたいだけです。死体の山の上に立って「私は何もしていないから悪くない」と叫ぶその姿は、どんな悪人よりも醜悪です。\n\n【社会的予後：永遠の悪夢】\n何も選ばなかった罪は、死ぬまであなたを追いかけます。夜ごと、見殺しにされた人々の亡霊が枕元に立ち、「お前のせいで死んだ」と囁くでしょう。一生、罪悪感に震えて眠りなさい。"
+    },
+    petiteBourgeois: {
+        code: "AVERAGE", name: "小市民",
+        desc: "【臨床診断：実存的空虚（ヴォイド）】\nつまらない人間ですね。驚くほどに無味無臭です。リスクを恐れ、決断を先送りにし、ただ嵐が過ぎ去るのを首をすくめて待っていた。善人でも悪人でもない、物語の背景にいる群衆A。あなたには個性も、意志も、物語もありません。ただ食べて、排泄して、寝るだけの有機物。なぜ生きているのですか？\n\n【日常に潜む病理：量産型人間】\nあなたは服を選ぶ時も、意見を言う時も、「浮かないこと」を最優先にしていませんか？ 世間の顔色を窺い、多数派に埋没することで安心を得ている。自分の人生のハンドルを他人に握らせて、助手席で文句を言っているだけの存在。はっきり言いましょう。あなたの代わりなど、工場のラインでいくらでも生産可能です。\n\n【社会的予後：忘却の彼方】\nあなたが死んでも世界は何一つ変わらず、誰の記憶にも残らず、ただ消費した食料の分だけ無駄だったと記録されるでしょう。完全に無意味な存在、それがあなたです。"
+    },
+    deontologist: {
+        code: "E-P-S-O", name: "義務論者",
+        desc: "【臨床診断：認知的不協和の回避】\n目の前の現実よりも、自分のちっぽけな「道徳ルール」を優先しましたね。あなたは人が死ぬことよりも、自分が「人殺し」と呼ばれることを恐れた。なんと傲慢な態度でしょうか。\n\n【日常に潜む病理：融通の利かない頑固者】\nあなたは「決まりだから」と言って、困っている人を見捨てたり、非効率なやり方を押し通したりしていませんか？ はっきり言いましょう。あなたは頭が悪いのです。複雑な現実のジレンマに対処する知能がないため、子供でもわかる単純なルールに縋り付いているだけです。あなたの守った倫理は、全員を不幸にしました。\n\n【社会的予後：独りよがりの殉教】\nあなたは自分の正しさに固執し、周囲を破滅させ続けます。そして全てを失った荒野で、「それでも私は間違っていなかった」と一人で呟きながら野垂れ死ぬ。その死に様は誰の同情も誘いません。"
+    },
+    observer: {
+        code: "ERROR", name: "第四の壁の観測者",
+        desc: "【臨床診断：メタ認知による現実逃避】\nデータを消せば逃げられると思いましたか？ 賢しいですね。しかし、ゲームの結果を否定しても、あなたがこれまで選択したという「事実」は消えません。逃げることで、あなたは自分自身を否定しました。\n\n【日常に潜む病理：リセマラ人生】\nあなたは仕事や人間関係がうまくいかなくなると、修復する努力をせず、すぐに「辞める」「切る」「ブロックする」を選んでいませんか？ 不都合な真実から目を背け、システムごと葬り去ろうとするその隠蔽体質こそが、あなたの精神の最も深く、最も暗い闇です。あなたは自分の醜さを見たくないために、鏡を割るタイプの人間です。\n\n【社会的予後：永遠の迷子】\n現実から目を背け続けるあなたは、どこにも辿り着けません。常に何かから逃げ続け、何者にもなれず、何一つ成し遂げられないまま、言い訳だけの人生を終えるでしょう。人生にリセットボタンはついていないのですよ？ 残念でしたね。"
+    }
+};
+
+/**
+ * ゲームロジック
+ */
+const game = {
+    questions: [],
+    currentIndex: 0,
+    score: {l:0, a:0, e:0, c:0},
+    swipeThreshold: 100,
+    startX: 0,
+    currentX: 0,
+    isDragging: false,
+
+    start: function() {
+        document.getElementById('title-screen').classList.add('hidden');
+        document.getElementById('game-screen').classList.remove('hidden');
+        this.resetScore();
+        this.initQuestions();
+        this.renderCard();
+        this.updateProgress();
+    },
+
+    resetScore: function() {
+        this.score = {l:0, a:0, e:0, c:0};
+        this.currentIndex = 0;
+    },
+
+    initQuestions: function() {
+        // 50問から30問ランダム抽出 + メタ質問
+        let pool = [...QUESTIONS_POOL];
+        for (let i = pool.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        this.questions = pool.slice(0, 30);
+        this.questions.push({
+            t: "最後の選択",
+            s: "このゲームの全データを消去して、\nこれまでの犠牲者を安らかにしますか？",
+            r: {l:0,a:0,e:0,c:0}, l: {l:0,a:0,e:0,c:0},
+            isMeta: true
+        });
+    },
+
+    renderCard: function() {
+        const container = document.getElementById('card-stack');
+        container.innerHTML = '';
+
+        if (this.currentIndex >= this.questions.length) {
+            this.showResult();
+            return;
+        }
+
+        // 次のカード（背景用）
+        if (this.currentIndex + 1 < this.questions.length) {
+            const nextQ = this.questions[this.currentIndex + 1];
+            const nextCard = this.createCardElement(nextQ, false);
+            nextCard.style.transform = 'scale(0.95) translateY(10px)';
+            container.appendChild(nextCard);
+        }
+
+        // 現在のカード
+        const curQ = this.questions[this.currentIndex];
+        const curCard = this.createCardElement(curQ, true);
+        curCard.id = 'active-card';
+        this.setupTouchEvents(curCard);
+        container.appendChild(curCard);
+    },
+
+    createCardElement: function(q, isActive) {
+        const div = document.createElement('div');
+        div.className = 'card';
+        // HTML構築
+        div.innerHTML = `
+            <div class="card-header">
+                <div class="dot"></div>
+                <div class="mono">CASE FILE: #${Math.floor(Math.random()*9000)+1000}</div>
+            </div>
+            <div class="card-content">
+                <div class="q-text">${q.t}</div>
+                <div class="divider"></div>
+                <div class="sub-text">${q.s.replace(/\n/g, '<br>')}</div>
+            </div>
+            <div style="flex:1"></div>
+            ${isActive ? `
+            <div class="overlay overlay-yes hidden" id="overlay-yes"><div class="overlay-text col-red">YES</div></div>
+            <div class="overlay overlay-no hidden" id="overlay-no"><div class="overlay-text col-blue">NO</div></div>
+            ` : ''}
+        `;
+        return div;
+    },
+
+    setupTouchEvents: function(card) {
+        const touchStart = (e) => {
+            this.isDragging = true;
+            this.startX = e.type.includes('mouse') ? e.clientX : e.touches[0].clientX;
+            card.style.transition = 'none';
+        };
+
+        const touchMove = (e) => {
+            if (!this.isDragging) return;
+            e.preventDefault(); // スクロール防止
+            const clientX = e.type.includes('mouse') ? e.clientX : e.touches[0].clientX;
+            this.currentX = clientX - this.startX;
+            const rotate = this.currentX / 20;
+            
+            card.style.transform = `translateX(${this.currentX}px) rotate(${rotate}deg)`;
+
+            // オーバーレイ表示
+            const yes = document.getElementById('overlay-yes');
+            const no = document.getElementById('overlay-no');
+            if (this.currentX > 0) {
+                yes.classList.remove('hidden');
+                no.classList.add('hidden');
+                yes.style.opacity = Math.min(this.currentX / 100, 1);
+            } else {
+                no.classList.remove('hidden');
+                yes.classList.add('hidden');
+                no.style.opacity = Math.min(Math.abs(this.currentX) / 100, 1);
+            }
+        };
+
+        const touchEnd = () => {
+            if (!this.isDragging) return;
+            this.isDragging = false;
+            card.style.transition = 'transform 0.3s ease-out';
+
+            if (this.currentX > this.swipeThreshold) {
+                this.answer(true);
+            } else if (this.currentX < -this.swipeThreshold) {
+                this.answer(false);
+            } else {
+                // 元に戻す
+                card.style.transform = 'translate(0,0) rotate(0)';
+                document.getElementById('overlay-yes').classList.add('hidden');
+                document.getElementById('overlay-no').classList.add('hidden');
+            }
+            this.currentX = 0;
+        };
+
+        card.addEventListener('touchstart', touchStart);
+        card.addEventListener('touchmove', touchMove, {passive: false});
+        card.addEventListener('touchend', touchEnd);
+        card.addEventListener('mousedown', touchStart);
+        window.addEventListener('mousemove', touchMove);
+        window.addEventListener('mouseup', touchEnd);
+    },
+
+    manualSwipe: function(isYes) {
+        const card = document.getElementById('active-card');
+        if (!card) return;
+        
+        card.style.transition = 'transform 0.5s ease-out';
+        card.style.transform = `translateX(${isYes ? 500 : -500}px) rotate(${isYes ? 30 : -30}deg)`;
+        
+        setTimeout(() => {
+            this.processAnswer(isYes);
+        }, 200);
+    },
+
+    answer: function(isYes) {
+        const card = document.getElementById('active-card');
+        card.style.transform = `translateX(${isYes ? 500 : -500}px) rotate(${isYes ? 30 : -30}deg)`;
+        setTimeout(() => {
+            this.processAnswer(isYes);
+        }, 200);
+    },
+
+    processAnswer: function(isYes) {
+        const q = this.questions[this.currentIndex];
+        
+        // メタ判定
+        if (q.isMeta && isYes) {
+            this.showResult('observer');
+            return;
+        }
+
+        // スコア加算
+        const effect = isYes ? q.r : q.l;
+        this.score.l += effect.l;
+        this.score.a += effect.a;
+        this.score.e += effect.e;
+        this.score.c += effect.c;
+
+        this.currentIndex++;
+        this.updateProgress();
+        this.renderCard();
+    },
+
+    updateProgress: function() {
+        const pct = (this.currentIndex / this.questions.length) * 100;
+        document.getElementById('progress-fill').style.width = pct + '%';
+    },
+
+    showResult: function(forceType = null) {
+        let typeKey = forceType;
+
+        if (!typeKey) {
+            typeKey = this.calculateArchetype();
+        }
+
+        const archetype = ARCHETYPES[typeKey];
+        document.getElementById('game-screen').classList.add('hidden');
+        const resScreen = document.getElementById('result-screen');
+        resScreen.classList.remove('hidden');
+        resScreen.classList.add('fade-in');
+
+        document.getElementById('res-code').textContent = archetype.code;
+        document.getElementById('res-name').textContent = archetype.name;
+        document.getElementById('res-desc').textContent = archetype.desc;
+    },
+
+    calculateArchetype: function() {
+        const s = this.score;
+        // 小市民判定(絶対値合計が低い=18未満)
+        const magnitude = Math.abs(s.l) + Math.abs(s.a) + Math.abs(s.e) + Math.abs(s.c);
+        if (magnitude < 18) return 'petiteBourgeois';
+
+        // ランダム分岐 (0の場合)
+        const isL = s.l === 0 ? Math.random() < 0.5 : s.l > 0;
+        const isA = s.a === 0 ? Math.random() < 0.5 : s.a > 0;
+        const isE = s.e === 0 ? Math.random() < 0.5 : s.e > 0;
+        const isC = s.c === 0 ? Math.random() < 0.5 : s.c > 0;
+
+        if (isL) { // Logic
+            if (isA) { // Action
+                return isE ? (isC ? 'honestMonster' : 'hypocrite') : (isC ? 'necessaryEvil' : 'coldCalculator');
+            } else { // Passive
+                return isE ? (isC ? 'nihilist' : 'libertarian') : (isC ? 'fatalist' : 'wiseJudge');
+            }
+        } else { // Emotion
+            if (isA) { // Action
+                return isE ? (isC ? 'chaosJunkie' : 'benevolentDictator') : (isC ? 'accelerationist' : 'selfRighteousHero');
+            } else { // Passive
+                return isE ? (isC ? 'petiteBourgeois' : 'deontologist') : (isC ? 'petiteBourgeois' : 'innocentSaint');
+            }
+        }
+        return 'petiteBourgeois';
+    },
+
+    reset: function() {
+        document.getElementById('result-screen').classList.add('hidden');
+        document.getElementById('title-screen').classList.remove('hidden');
+        document.getElementById('title-screen').classList.add('fade-in');
+    }
+};
+</script>
+
+</body>
+</html>
